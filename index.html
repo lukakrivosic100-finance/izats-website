@@ -27,5 +27,21 @@ let history=[];
 function openChat(){document.getElementById('chat').classList.add('open');document.getElementById('chatInput').focus()}
 function closeChat(){document.getElementById('chat').classList.remove('open')}
 function addMessage(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;const box=document.getElementById('messages');box.appendChild(el);box.scrollTop=box.scrollHeight}
-document.getElementById('chatForm').addEventListener('submit',async e=>{e.preventDefault();const input=document.getElementById('chatInput');const text=input.value.trim();if(!text)return;input.value='';addMessage(text,'user');history.push({role:'user',content:text});const typing=document.getElementById('typing');typing.hidden=false;try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-12)})});const data=await response.json();if(!response.ok)throw new Error(data.error||'The assistant is unavailable right now.');const answer=data.reply||data.text||data.message;if(!answer)throw new Error('I could not get a reply. Please try again.');history.push({role:'assistant',content:answer});addMessage(answer,'bot')}catch(err){addMessage('Sorry, I could not connect just now. '+err.message,'bot')}finally{typing.hidden=true}});
-</script></body></html>
+const chatForm=document.getElementById('chatForm');
+let busy=false;
+chatForm.addEventListener('submit',async e=>{
+ e.preventDefault();if(busy)return;
+ const input=document.getElementById('chatInput');const message=input.value.trim();if(!message)return;
+ input.value='';addMessage(message,'user');history.push({role:'user',content:message});
+ const typing=document.getElementById('typing');typing.hidden=false;busy=true;
+ const send=chatForm.querySelector('button');send.disabled=true;send.textContent='…';
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25000);
+ try{
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-8)}),signal:controller.signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'The assistant is unavailable right now.');
+  const answer=data.reply||data.text||data.message;if(!answer)throw new Error('The assistant returned an empty reply.');
+  history.push({role:'assistant',content:answer});addMessage(answer,'bot');
+ }catch(err){addMessage(err.name==='AbortError'?'Sorry, United AI took too long to respond. Please try again.':'Sorry, United AI is temporarily unavailable. '+err.message,'bot');}
+ finally{clearTimeout(timer);typing.hidden=true;busy=false;send.disabled=false;send.textContent='SEND';input.focus();}
+});</script></body></html>
